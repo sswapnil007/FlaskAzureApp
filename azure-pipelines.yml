@@ -1,0 +1,88 @@
+trigger:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  acrName: 'YOUR_ACR_NAME'
+  resourceGroup: 'rg-flask-devops'
+  aksName: 'aks-flask-devops'
+  imageRepository: 'myapp'
+  imageTag: '$(Build.BuildId)'
+
+stages:
+
+  - stage: BuildAndTest
+    displayName: Build and test application
+    jobs:
+      - job: Test
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: '3.12'
+
+          - script: |
+              python -m pip install -r requirements.txt
+              python -m pytest -v
+            displayName: Install dependencies and run tests
+
+  - stage: BuildContainer
+    displayName: Build container in ACR
+    dependsOn: BuildAndTest
+    jobs:
+      - job: BuildImage
+        steps:
+          - task: AzureCLI@2
+            inputs:
+              azureSubscription: 'azure-flask-connection'
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                az acr build \
+                  --registry "$(acrName)" \
+                  --image "$(imageRepository):$(imageTag)" \
+                  .
+
+  - stage: Deploy
+    displayName: Deploy to AKS
+    dependsOn: BuildContainer
+    jobs:
+      - deployment: DeployApp
+        environment: production
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - task: AzureCLI@2
+                  inputs:
+                    azureSubscription: 'azure-flask-connection'
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      az aks get-credentials \
+                        --resource-group "$(resourceGroup)" \
+                        --name "$(aksName)" \
+                        --overwrite-existing
+
+                      LOGIN_SERVER=$(az acr show \
+                        --name "$(acrName)" \
+                        --query loginServer \
+                        --output tsv)
+
+                      IMAGE="$LOGIN_SERVER/$(imageRepository):$(imageTag)"
+
+                      sed "s|IMAGE_PLACEHOLDER|$IMAGE|g" \
+                        k8s/deployment.yaml \
+                        > /tmp/deployment.yaml
+
+                      kubectl apply -f /tmp/deployment.yaml
+                      kubectl apply -f k8s/service.yaml
+
+                      kubectl rollout status \
+                        deployment/myapp \
+                        --timeout=300s
