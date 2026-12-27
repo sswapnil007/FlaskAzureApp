@@ -7,7 +7,7 @@ pool:
   vmImage: ubuntu-latest
 
 variables:
-  acrName: 'YOUR_ACR_NAME'
+  acrName: 'flaskdevops2c7a4d50'
   resourceGroup: 'rg-flask-devops'
   aksName: 'aks-flask-devops'
   imageRepository: 'myapp'

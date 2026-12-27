@@ -1,5 +1,18 @@
+# Terraform provider downloads
+**/.terraform/
+
+# Terraform state files
+*.tfstate
+*.tfstate.*
+
+# Terraform variable files
+*.tfvars
+*.tfvars.json
+
+# Python environment
 .venv/
 __pycache__/
 .pytest_cache/
-*.pyc
+
+# Environment secrets
 .env
